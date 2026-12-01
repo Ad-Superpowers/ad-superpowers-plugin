@@ -1,6 +1,6 @@
 ---
 name: gtm-container-auditor
-description: "This skill should be used when the user asks to \"audit my GTM container\", \"find duplicate tags\", \"clean up Tag Manager\", mentions \"GTM health check\", \"unused tags and triggers\", or \"consent compliance of tags\". Do NOT use for: server-side tracking or CAPI implementation (use first-party-data-strategy), attribution discrepancies between platforms (use attribution-reconciler), or general tag implementation guidance (use platform-specific skills)."
+description: "This skill should be used when the user asks to \"audit my GTM container\", \"find duplicate tags\", \"clean up Tag Manager\", mentions \"GTM health check\", \"unused tags and triggers\", \"consent compliance of tags\", or \"tags that set cookies before consent\". Do NOT use for: server-side tracking or CAPI implementation (use first-party-data-strategy), attribution discrepancies between platforms (use attribution-reconciler), or general tag implementation guidance (use platform-specific skills)."
 ---
 # GTM Container Auditor
 
@@ -26,7 +26,8 @@ Invoke when user mentions:
 | Tool | Purpose |
 |------|---------|
 | `gtm_list_containers` | List all containers across accounts |
-| `gtm_audit` | Deep audit of a specific container (tags, triggers, variables) |
+| `gtm_audit` | Audit the published container and identify its version |
+| `gtm_list_entities` | Inspect configured tags, triggers and variables in that version |
 
 ---
 
@@ -56,7 +57,30 @@ If multiple containers exist, ask the user which to audit, or audit all if reque
 gtm_audit(container_path="accounts/[ID]/containers/[ID]")
 ```
 
-The audit returns: tags, triggers, variables, workspace summary, built-in variables.
+The audit returns a health score, a summary and one finding per check and severity
+(`check`, `severity`, `count`, `items`). Without `checks` it runs every check, including
+both consent checks. For a consent-only audit:
+
+```
+gtm_audit(
+  container_path="accounts/[ID]/containers/[ID]",
+  checks=["consent_mode", "consent_defaults"]
+)
+```
+
+### Trace one missing purchase
+
+Reuse the advertiser, Ads action resource, exact GA4 event name, inclusive dates, time zone and earlier findings from the conversation. Confirm the website and its web container path. Use `gtm_list_containers()` for an unknown path and ask the specialist to choose if several match. Get the numeric GA4 property ID and the intended web stream's measurement ID from the specialist or GA4 Admin → Data streams. Ads customer IDs, GTM public IDs and GA4 measurement IDs identify different things.
+
+1. Run the audit above without a workspace path. Record `source.container_version_id` and any failed checks. This is the version published at the time of the read. Investigating an earlier deployment requires its own version evidence.
+2. Read the configuration sequentially, starting with this call:
+   ```python
+   gtm_list_entities(container_path=selected_path, source="live",
+                     types=["tag", "trigger", "variable"], include_config=True, page=1)
+   ```
+   Follow `has_more` by incrementing `page`. Match the audit and listing version on every page. If the published version changes, repeat the reads for one consistent version.
+3. Find the tag by its configured outgoing event name and destination. Follow references to the Google tag or measurement ID variable where visible. Join its `firing_trigger_id` and any `blocking_trigger_id` to trigger IDs. Read the trigger type, `customEventFilter` and other conditions. A shop might push `order_paid` while the tag sends `purchase`. Record the tag ID/name, paused state, trigger condition, consent settings and measurement ID. Inspect any ecommerce data source and event parameter mappings. Inherited settings and runtime values can affect the final payload. Verify it in the browser. Consent settings in a tag describe its configuration. Check actual consent and firing on the test device. If a read fails or pages are missing, mark the inventory incomplete. A complete inventory with no match means no matching configuration was identified in this version.
+4. Open `skill(action="get", skill_id="ga4-ga4-debugging-validation", section="GA4 DebugView Setup")`. Carry the selections and findings above into the next message, including any unknowns. The skill call retrieves instructions. In a fresh chat paste the same handoff. With GTM alone, give the published configuration and the browser steps, and mark the GA4 count unavailable. With GA4 alone, continue with the selected property and leave the GTM configuration unverified.
 
 ---
 
@@ -165,12 +189,39 @@ custom event triggers instead of page load triggers for dynamically loaded data.
 ### Consent Violation Risk
 
 Detected when: Marketing/analytics tags (Google Ads, Meta Pixel, LinkedIn Insight) fire
-without a consent check trigger or Consent Mode configuration.
+without a consent check trigger or Consent Mode configuration (`gtm_audit` reports these
+as `consent_mode` findings).
 
 **Impact:** GDPR non-compliance. Potential fines up to 4% of annual revenue.
 
 **Fix:** Implement Consent Mode v2. Add "consent granted" trigger to all marketing tags.
 Ensure tags default to `denied` before consent.
+
+### Consent Defaults That Allow Cookies Before Consent
+
+Detected when: `gtm_audit` returns `consent_defaults` findings. These are configuration
+risks, not proof that cookies were set. Tags can carry correct consent settings (no
+`consent_mode` findings) and still be allowed to write `_ga` / `_gcl_au` cookies on the
+first page view, because of what the container sets as the consent *default*:
+
+| `consent_defaults` item | Severity | Fix |
+|---|---|---|
+| A CMP template, or a Custom HTML `gtag('consent', 'default', {...})` call, defaults a category to `granted` for EEA visitors (`granted` lists each setting and region; `default` is the fallback row) | Critical for marketing/advertising, warning for statistics/preferences/personalization; always a warning when the entry has `region_unresolved` (the region comes from a variable) | Set those defaults to `denied` for EEA visitors; for `region_unresolved`, first check what the variable resolves to |
+| Consent defaults set from Custom HTML | Critical when `early_google_tags` lists Google tags that write cookies on page load; otherwise warning | Use a CMP or consent mode template on Consent Initialization - All Pages |
+| No CMP tag on Consent Initialization (or a consent tag on a later trigger) | Warning | Move the CMP tag to Consent Initialization - All Pages, unless the page sets consent defaults in code above the GTM snippet |
+
+**Impact:** Tags may place cookies before the visitor chooses, the same GDPR exposure as an
+ungated tag, while a tag-by-tag consent review looks clean. Only a browser test shows
+whether cookies are actually set: a page that sets consent defaults in code above the GTM
+snippet can make the Consent Initialization warning moot, and a script outside GTM can
+set cookies while both checks pass.
+
+In this check, EEA visitors means visitors in the EEA, the UK and Switzerland; defaults
+granted only outside those are not flagged. Functionality and security storage (for
+example language settings) are strictly necessary and never flagged. Tags that never fire
+(paused, or without a trigger and not set as a setup or teardown tag) are ignored. The
+check reads the container only: confirm in a private window that no `_ga` / `_gcl_au`
+cookies exist before the banner is answered.
 
 > **Consent Mode v2 is mandatory for EEA advertisers since March 2024.** Consent Mode v2 adds two new required parameters beyond the original v1:
 > - `ad_user_data`: Controls whether user data can be sent to Google for advertising
@@ -239,6 +290,10 @@ Example:
    Tag: "Ads Conversion - Lead"
    Fix: Assign appropriate trigger or delete if unused
 
+⛔ CMP defaults marketing consent to 'granted' for EEA visitors: ad cookies allowed before consent
+   Tag: "CMP - Consent Banner" (defaultConsentMarketing, region: default)
+   Fix: Set the marketing defaults to 'denied' for EEA visitors in the CMP tag
+
 ═══════════════════════════════════
 HIGH PRIORITY (Fix Within 7 Days)
 ═══════════════════════════════════
@@ -278,6 +333,11 @@ Consent Mode v2 status:
   analytics_storage configured: [Yes / No / Unknown]
   ad_user_data configured:      [Yes / No / Unknown]  ← v2 required
   ad_personalization configured:[Yes / No / Unknown]  ← v2 required
+
+Consent defaults (before the banner is answered, from consent_defaults):
+  Defaults 'granted' for EEA visitors: [None / settings + regions]  ← critical for marketing
+  Defaults set from Custom HTML:       [No / Yes: tag name + early Google tags]
+  CMP tag on Consent Initialization:   [Yes / No / On a later trigger: tag name]
 
 [List non-compliant tags if any]
 
@@ -362,4 +422,4 @@ If the user has connected their GTM account, run a live container audit instead 
 gtm_audit(container_path="accounts/YOUR_ACCOUNT_ID/containers/YOUR_CONTAINER_ID")
 ```
 
-This returns tag counts, firing rules, variable usage, and flags common issues (missing notes, paused tags, All Pages over-triggers). Use the audit output to populate the framework above with real data rather than estimates.
+This returns a health score and findings per check: tags without consent settings, consent defaults that let tags set cookies before consent, GA4 configuration issues, orphaned triggers and variables, risky Custom HTML, naming, paused tags, duplicates, a missing Conversion Linker and tag sequencing cycles. Use the audit output to populate the framework above with real data rather than estimates.

@@ -8,66 +8,41 @@ Complete guide for debugging GA4 implementations and ensuring data quality.
 
 ## GA4 DebugView Setup
 
+### Diagnose one missing purchase
+
+Use the advertiser, Ads action resource and type, event name, inclusive dates, time zone and findings already in the chat. Repeat them when opening the next guide. In a fresh chat ask for the handoff. Keep the Ads measurement, the published GTM version and any unknowns alongside the GA4 result. Ads attribution and GA4 event counts cover different populations and may use different dates. A difference between the totals cannot establish that one order went missing.
+
+**Published configuration.** If the GTM trace is missing and GTM is connected, open `skill(action="get", skill_id="cross-gtm-container-auditor", section="Part 2: Deep Container Audit")` to find the tag, trigger condition and destination in the selected container. Continue with the report if GTM is unavailable.
+
+**Historical report.** Reuse the selected numeric property ID. For an unknown selection, call `ga4_list_properties()` if available and confirm the intended property when ambiguous. In GA4 Admin → Data streams, match the website and its stream measurement ID (`G-…`) to the tag destination. Confirm the property time zone and flag any difference from the Ads account time zone. Use the same calendar dates and label each time zone.
+
+```python
+ga4_run_report(property_id=selected_property_id, start_date=start_date, end_date=end_date,
+               dimensions=["eventName"], metrics=["eventCount", "keyEvents"])
 ```
-CONFIGURING DEBUGVIEW
-======================
 
-WHAT IS DEBUGVIEW:
-├── Real-time event monitoring in GA4
-├── Shows events within 1 minute
-├── Including parameters and user properties
-├── Perfect for development and QA
-└── No impact on production data
+If the client exposes `event_name`, pass the chosen event name to apply the exact filter at the source. Otherwise use the grouped report above. Read the dimension and metric headers. Match the event name exactly, including case. Follow `partial` with `offset=next_offset` and the same arguments until complete. If a page fails or cannot be continued, report partial coverage. Check report metadata for thresholding and data loss. With several streams, the property total includes them all. For a stream-specific check add `streamId` to the dimensions and select the confirmed numeric stream ID.
 
-LOCATION: GA4 Admin → Property → DebugView
+| What came back | What to tell the specialist |
+|---|---|
+| Connection unavailable or read failed | Give the reason and the last successful step. The historical count is unknown. Continue the GTM or browser check. |
+| No rows, or no exact match on the completed pages | Say “no matching row returned. The purchase count is unknown”. A row count of zero counts report rows only. It cannot establish how many events the property received. Mention any reporting limits. |
+| A matching row with an explicit 0 | Name the metric that was zero. For example, 3 events and 0 key events means GA4 reported three occurrences. That zero leaves the missing order unresolved. Check Admin separately for the current key-event setting. |
+| A matching positive event count | Quote the count, event, property and dates. The aggregate cannot identify the missing order or recover its original payload. |
 
-METHOD 1: CHROME EXTENSION
-───────────────────────────
-1. Install "Google Analytics Debugger" extension
-   └── Chrome Web Store → search "GA Debugger"
+**One new test event.** Ask the specialist to use an authorized test checkout and its intended stream.
 
-2. Activate extension (icon in toolbar)
+1. On the test site, connect Tag Assistant for this device. With access to the GTM interface, reproduce a known version using Versions → the published version identified above → Preview. Without GTM access, start from the Tag Assistant website and connect the test site directly. The Workspace Preview button loads the current draft. In the chosen GA4 property open Admin → Data display → DebugView and choose the test device. Debug traffic can enter reports depending on the property's developer traffic filter.
+2. Record the time and actual consent choice. Complete one test checkout with a fresh transaction ID. In Tag Assistant select the checkout event. Inspect its data layer, resolved variables, trigger conditions, exceptions and whether the expected tag fired once.
+3. In browser DevTools → Network inspect the outgoing purchase hit (including the payload of a batched request). Compare its event name, measurement ID, transaction ID, value, currency and items with the test order. In DebugView open the matching event on that device and check the parameters shown. Reload the confirmation page without placing another order and look for another purchase hit with the same ID.
+4. Report the first missing observation: checkout event, tag firing, outgoing hit, or matching DebugView event. Record anything you could not inspect. For a sent hit missing from DebugView, verify the destination, debug signal, device and consent. Without GA4 access, the browser can still show the outgoing hit. Without GTM access, the browser and DebugView can still show what was sent and received.
 
-3. Refresh page where GA4 is active
+### Enable DebugView for another event or an app
 
-4. Open GA4 → Admin → DebugView
+For a web device, connect the website in Tag Assistant or use the Google Analytics Debugger extension and reload the test page. In the property's DebugView choose the device, trigger the event and inspect its parameters. For a test implementation using gtag.js, `gtag('event', 'test_event', {debug_mode: true})` flags that event. In GTM the corresponding GA4 Event tag can set the event parameter `debug_mode` to `true`. For a single-device check use Tag Assistant to avoid changing the site's tag configuration.
 
-5. Select your device in dropdown
-
-NOTE:
-├── Extension must be ON
-├── Can take 1-2 minutes for device to appear
-└── Multiple devices may be visible
-
-METHOD 2: GTM PREVIEW MODE
-───────────────────────────
-1. Open GTM → Preview
-
-2. Enter website URL
-
-3. Debug session starts automatically
-
-4. Events are visible in:
-   ├── GTM Preview panel
-   └── GA4 DebugView
-
-ADVANTAGE: See GTM tag firing + GA4 simultaneously
-
-METHOD 3: DEBUG PARAMETER
-──────────────────────────
-Add parameter to URL:
-https://example.com?debug_mode=true
-
-OR in GTM tag configuration:
-├── GA4 Configuration tag
-├── Fields to Set
-├── Field name: debug_mode
-└── Value: true
-
-OR via dataLayer:
-gtag('config', 'G-XXXXXXXXXX', { 'debug_mode': true });
-
-METHOD 4: MOBILE APP DEBUGGING
+```
+MOBILE APP DEBUGGING
 ───────────────────────────────
 iOS:
 ├── Xcode → Product → Scheme → Edit Scheme
@@ -127,7 +102,7 @@ USER PROPERTIES:
 
 COMMON ISSUES TO SPOT:
 ──────────────────────
-├── Event not visible → Tag not fired
+├── Event not visible → Check device, debug signal, consent, tag firing and destination
 ├── Parameters missing → DataLayer issue
 ├── Wrong values → Mapping/transformation error
 ├── Duplicate events → Multiple tags for same event
@@ -142,8 +117,8 @@ GTM PREVIEW DEBUGGING
 
 STARTING:
 ─────────
-1. Open GTM container
-2. Click "Preview" (top right)
+1. Select the GTM version or workspace under investigation
+2. Choose Preview (Versions → More Actions for a specific version)
 3. Enter website URL
 4. Debug tab opens automatically
 
@@ -166,7 +141,7 @@ EVENT SELECTION:
 ────────────────
 ├── Left: List of GTM events
 ├── Select event to see state
-├── "Container Loaded" = DOM Ready
+├── "Container Loaded" and "DOM Ready" are separate events
 ├── "Window Loaded" = Window Load
 ├── Custom events (add_to_cart, purchase, etc.)
 └── DataLayer events
@@ -212,7 +187,7 @@ NETWORK TAB:
 WHAT TO LOOK FOR:
 ├── collect requests = events to GA4
 ├── Payload contains encoded event data
-├── Response 204 = success
+├── Response 204 = HTTP acknowledgement. Check DebugView for the event.
 └── Response errors = tracking issues
 
 DECODED PARAMETERS:
@@ -595,7 +570,8 @@ jobs:
 # GA4 Debugging & Validation Report
 
 ## Audit Information
-- **Property ID:** G-XXXXXXXXXX
+- **Property ID:** [numeric property ID]
+- **Web stream measurement ID:** G-XXXXXXXXXX
 - **Website:** [URL]
 - **Audit date:** [Date]
 - **Auditor:** [Name]
@@ -727,17 +703,4 @@ jobs:
 
 ## Optional: Enrich with Live Data
 
-If the user has connected their GA4 account, run validation checks against production data to surface discrepancies:
-
-```python
-# Cross-check event counts and session data against expected values from debugging session
-ga4_run_report(
-    property_id="YOUR_PROPERTY_ID",
-    start_date="7daysAgo",
-    end_date="today",
-    metrics=["sessions", "eventCount", "keyEvents"],
-    dimensions=["eventName", "date"]
-)
-```
-
-Compare live event counts against what you observed in DebugView/GTM Preview. Unexpected gaps between debug mode and production indicate environment differences (consent mode, sampling, or tag firing conditions).
+For an event count from a connected property, follow the historical report under **GA4 DebugView Setup**. For a broader trend use the selected dates and property with `metrics=["sessions", "eventCount", "keyEvents"]` and `dimensions=["date", "eventName"]`. Sessions across event names can overlap. Record browser and DebugView observations separately with the test transaction ID.

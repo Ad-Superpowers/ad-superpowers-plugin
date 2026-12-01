@@ -19,6 +19,12 @@ ORDER BY field [ASC|DESC]
 LIMIT n
 ```
 
+## Working with a large report
+
+When datasets are enabled in your workspace, `google_ads_run_gaql` can return a summary and a `dataset_id` for a report too large to fit in one response. Pass that ID to `datasets` with `action="describe"` to check the columns and whether the report is complete. Use `action="query"` to filter rows or group and total the stored data. If `complete` is false, label aggregates as subtotals of the stored rows.
+
+If you need individual rows in the tool response, pass `result="rows"` and narrow the fields or date range until the result fits. If the user asks for a CSV, request it with `datasets_export` when write access permits. The link works once and expires within 60 minutes. Anyone with the link can use it.
+
 ## API v22/v23 Breaking Changes
 
 ### Video Metrics Renamed (v22)

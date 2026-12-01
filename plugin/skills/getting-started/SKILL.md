@@ -1,37 +1,27 @@
 ---
 name: getting-started
-description: "This skill should be used when a user is new to Ad Superpowers or has not connected an ad platform yet: \"how do I start\", \"what can I do with this\", \"get started\", \"nothing is connected\", \"how do I connect my ad account\", \"the tools say not connected\", or when a platform tool answers platform_not_connected. It gives the three steps from zero to a first answer about the user's own data, one first question per platform, and what becomes possible once an account is connected. Call get_started for the live status of this workspace. Do NOT use for: a connection that used to work and stopped (use connection-troubleshooter), campaign performance questions, or client profiles (use client-context-onboarding)."
+description: 'Use when someone is new to Ad Superpowers, asks "how do I get started?", says "nothing is connected", or wants their first answer about an ad account. Guide them from connecting a platform to reading their own data. For a broken connection use connection-troubleshooter. For an agency portfolio use client-context-onboarding.'
 ---
 
-# Getting Started
+# Getting started
 
-## What this is for
+Call `get_started` for this workspace. Pass `platform` if the user named one. Give only the next step that fits their answer.
 
-Connect your first ad accounts and ask about your data right here. Then manage your first campaigns or publish your first ads from this chat, with built-in skills and workflows written by media buyers.
+- **Nothing connected.** Ask which platform they use. Once they name it, call `get_started` with that platform and give them its link to **Dashboard → Integrations**. They approve access in their browser, select the accounts and return to this chat. Check again with `get_started`.
+- **An account needs attention.** Use the returned next step. If a previously working account fails, use `connection-troubleshooter`. If the status is unknown, check `skill(action="connection_health")` before asking the user to reconnect.
+- **One usable account in scope.** Use the account and first question from `get_started`. Answer with a read from that account. If the user already asked a specific question, answer theirs.
+- **Several usable accounts.** Use the account the user named when it matches. Otherwise show the choices returned by `get_started` and ask “Which account should I use?” Continue with the selected account.
 
-Call `get_started` first: it returns which platforms this workspace has connected, the one next step with its link, and a first question to ask once data is connected. Pass `platform` when the user named one.
+For an ad account, report average daily spend and total clicks for the last seven full days through yesterday in the account's reporting time zone. Divide total spend by seven, including days with zero spend. Give the dates and currency. For Meta, read `currency` and `timezone_name` for the selected account with `meta_query`. If the reporting time zone or currency cannot be verified, say which is missing. If the read is incomplete, report the available dates and leave the seven-day average open. For analytics, search, catalog or tagging, use the platform's first question from `get_started`.
 
-## Three steps
+## Save a client profile
 
-1. Connect an account at https://app.adsuperpowers.ai/dashboard/integrations?src=assistant. Google Ads, Analytics, Search Console, Tag Manager and Merchant Center are connected one by one; pick the ones you advertise or measure with. Takes about two minutes.
-2. Select the accounts you want to work with on that page.
-3. Come back here and ask your first question. If the tools for that platform are not in this chat yet, start a new chat.
+After the first answer, offer to save a client profile in chat only if the workspace exposes `clients_update` and the user has write access. Otherwise point them to [Clients](https://app.adsuperpowers.ai/dashboard/clients) if they ask about profiles. Ask “Which client does this account belong to?” when they want to do this. Look up the account with `clients(action="get", account_id=...)` and check existing names with `clients(action="list")`. Confirm the client and account before saving.
 
-Accounts are connected by the user on the dashboard; nothing can be connected from the chat.
+Create a new profile with `clients_update(action="create", name=..., status="draft", linked_accounts=[...])`. Each link uses the selected platform and account ID. For an existing client, pass just the agreed links to `clients_update(action="update", client=..., linked_accounts=[...])`. The user can review and activate the draft in chat or in [Clients](https://app.adsuperpowers.ai/dashboard/clients). Use `client-context-onboarding` for a full portfolio.
 
-## A first question per platform
+## See what changed
 
-Replace `[account]` with the account name or id.
+Offer to look up platform changes in chat when the user is an owner or admin and `change_history_query` is available in this workspace. Use it for that account and date range, and report the coverage with the results. The same history appears in [Activity → Platform changes](https://app.adsuperpowers.ai/dashboard/activity?tab=platform). **Logging settings** shows the available sources.
 
-- **Meta Ads:** Show my Meta ad account [account] for the last 7 days: spend, impressions, clicks and results per campaign.
-- **Google Ads:** List the campaigns in my Google Ads account [account] with cost, clicks and conversions for the last 7 days.
-- **TikTok Ads:** Show spend, impressions and conversions per campaign for my TikTok advertiser [account] for the last 7 days.
-- **LinkedIn Ads:** Show spend, impressions and clicks per campaign for my LinkedIn Ads account [account] for the last 7 days.
-- **Google Analytics 4:** Show sessions and conversions by default channel group for my GA4 property [account] for the last 7 days.
-- **Search Console:** Show the top 20 search queries by clicks for my Search Console site [account] for the last 28 days.
-- **Merchant Center:** List the current product issues in my Merchant Center account [account] and how many products each one affects.
-- **Tag Manager:** List the tags, triggers and variables in my Tag Manager container [account].
-
-## If tools seem missing
-
-If a platform was connected before and its tools now refuse or seem missing, load the `connection-troubleshooter` skill (`skill(action="get", skill_id="connection-troubleshooter")`) or call `skill(action="connection_health")` for the live status per platform with reconnect links.
+Logging starts off for a client created in chat. An owner or admin with write access can choose sources under **Clients → Logging** and grant extra permission when prompted. Collection starts once the client is active and a usable account is linked. To stop it, open **Activity → Logging settings**, select the client and choose **Pause Logging**. New dashboard clients also start with Logging off unless an admin saves a default in [Settings → General → Client defaults](https://app.adsuperpowers.ai/dashboard/settings/workspace#new-clients).

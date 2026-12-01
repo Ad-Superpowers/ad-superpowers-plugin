@@ -4,7 +4,7 @@ description: "This skill should be used when the user wants to launch a Meta cam
 ---
 # Meta Ad Launch Playbook
 
-The end-to-end runbook for going from "I have some creatives" to live (paused) ads with the Ad Superpowers MCP tools. It owns the **orchestration** — the order of operations and the decisions that trip people up — and hands the deep mechanics to the specialist skills. Follow it top to bottom.
+Start with the intended destinations. For one JPEG, PNG or MP4 going to selected Meta, Google Ads, LinkedIn or TikTok accounts, use meta-media-upload-guide, section **One file to campaign concepts**. In a connector chat load it with `skill(action="get", skill_id="meta-media-upload-guide", section="One file to campaign concepts")`. Select the accounts and prepare one concept row per account before creating anything. For destinations other than Meta, complete those rows in the guide. For Meta, verify any saved campaign, ad set and ad IDs in their account first. With a verified ad, go straight to §4. With its intended ad set already present, start at §3. Only create a missing parent in §1 or §2 after approval for that parent. Keep its ID before continuing; reconcile an uncertain create before any further write. If the request is only for a proposal, return the rows for review.
 
 ## The journey at a glance
 
@@ -138,14 +138,7 @@ Other creative types, same `meta_create_ad` call:
 - **Carousel** — pass `slides=[{image_hash, name, link}, ...]` (2–10 cards).
 - **Per-placement carousel variants** — `placement_assets` entries of the shape `{slides, placements}`.
 
-For local Meta JPEG/PNG up to 20 MB (20,000,000 bytes), follow `media-upload-guide`:
-`assets_stage` → client HTTP PUT → `meta_upload_image(stage_id=...)` →
-`image_hash` → the existing `meta_create_ad(image_hash=...)`. The workspace must
-have current upload access to that account and the client must have file/HTTP
-access. Reuse an existing
-account-library hash when possible. Do not add media arguments to campaigns.
-A new staged image normally costs two successful calls; 50 cost 100 before
-ad creation and checks. On unknown upload outcomes stop and inspect, not restage.
+For local media, use the verified `image_hash` or ready `video_id` in this account's concept row. Keep a refused or processing destination pending and continue the other approved rows. On resume keep the stage, media ID and any existing creative/ad IDs. Read back an uncertain ad or creative before considering another write. Create a paused ad only when that attachment has been approved. Return its verified ad ID, creative ID and status to the same concept row.
 
 ### Batch writes and pacing
 

@@ -7,11 +7,7 @@ description: "This skill should be used when a user says the Ad Superpowers conn
 
 ## Purpose
 
-Help a user whose platform tools refuse, or who sees only a handful of Ad
-Superpowers tools, understand what happened and fix it. In almost every case
-**a platform connection needs (re)connecting** or no account is selected for
-it yet. Nothing is broken and no data was lost; the connection just needs
-attention on the dashboard.
+Call `skill(action="connection_health")` for the current workspace. Use its status to choose one next step.
 
 ## When to Use This Skill
 
@@ -41,7 +37,7 @@ not. When a platform cannot be used in this request, its tool answers with
   when an admin removed the app's access. Reconnect it.
 - **No account enabled:** the platform is connected, but no account is
   selected for this workspace. Enable the accounts you want on the dashboard.
-- **Connected in another workspace:** connect it in this workspace too.
+- **Connected in another workspace:** use `workspace_info` to check which workspace this chat uses. Switch to the workspace that already holds the account and try again there. If the platform reports `connector_already_bound`, connecting the same account again will return the same conflict.
 
 For the live status of every platform at once, call
 `skill(action="connection_health")`: it returns a status per platform with a
@@ -68,6 +64,8 @@ desktop clients a new session loads it. If the tools for that platform are not
 in this chat yet, start a new chat.
 
 ## The fix (step by step)
+
+For a connection that needs linking, reconnecting or account selection:
 
 1. Go to the dashboard: **`https://app.adsuperpowers.ai/dashboard/integrations`**
    (the Integrations page).

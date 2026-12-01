@@ -625,6 +625,10 @@ Check for:
 - Base/init tags have higher priority
 - Tag sequencing configured for dependent tags
 - Variables resolve correctly
+- No consent_mode or consent_defaults findings: every new tag has consent
+  settings, and no consent default lets tags write cookies before the
+  visitor answers the banner (see gtm-consent-mode-guide for reading these
+  findings; confirm in a private window that no cookies are set)
 ```
 
 ### Batch Tag Creation Pattern

@@ -1,40 +1,24 @@
-### 1.2 Common Causes & Fixes
+# Interpreting conversion reports
 
-```
-CAUSE -> SOLUTION MATRIX
-=========================
+## Worked example
 
-1. TAG NOT ON PAGE
-   Symptom: No requests to googleadservices
-   Fix:
-   +-- Verify tag in <head> or via GTM
-   +-- Check if tag is on ALL thank-you pages
-   +-- Test in GTM Preview mode
+An advertiser selects its website Purchase action and a completed seven-day window. The action is enabled and primary. A complete campaign report for that action returns two rows:
 
-2. WRONG CONVERSION ID/LABEL
-   Symptom: Request visible but different ID
-   Fix:
-   +-- Compare ID in tag with Google Ads conversion setup
-   +-- Format: AW-XXXXXXXXX/YYYYYYYYYYYY
-   +-- Reinstall tag with correct credentials
+| Campaign | Conversions | All conversions |
+|---|---:|---:|
+| A | 2 | 3 |
+| B | 1 | 1 |
 
-3. CONSENT MODE BLOCKING
-   Symptom: Tag present, but no data
-   Fix:
-   +-- Check consent state: ad_storage, ad_user_data
-   +-- Test with cookie banner accepted
-   +-- Verify: gtag('consent', 'update', {ad_storage: 'granted'})
+Report **3 Conversions** and **4 All conversions**, attributed in the selected interaction-date window. These columns overlap. A single browser checkout has not been observed. The next step for a firing question is a test order in Tag Assistant.
 
-4. NO GOOGLE ADS CLICKS (GCLID MISSING)
-   Symptom: Conversions via organic/direct, not ads
-   Fix:
-   +-- Check campaign URLs for gclid parameter
-   +-- Auto-tagging enabled? -> Google Ads Settings
-   +-- URL parameters not being stripped by redirect?
+## Other outcomes
 
-5. CONVERSION TOO OLD (OUTSIDE WINDOW)
-   Symptom: Clicks >30 days ago
-   Fix:
-   +-- Extend conversion window if sales cycle is longer
-   +-- Max: 90 days for click-through
-```
+| Observation | What to report |
+|---|---|
+| A returned row has Conversions 0 and All conversions 2 | Quote both values and inspect which actions count in the campaign's goals. |
+| The selected action exists and a successful campaign report returns no rows | No reported rows for this action and period. Google Ads can omit all-zero rows. Check a longer completed window or test the implementation. |
+| The response has another page | Fetch the next page with the same query and account, or label the result partial. |
+| The agency can read Ads but cannot read GTM | Report the Ads evidence and request the published container or a Tag Assistant test from the site operator. |
+| The requested advertiser is missing or the Ads read is rejected | Mark Ads unavailable. Keep independently available evidence from the intended site separate. |
+
+Google Ads API documentation: “Enable conversion tracking in your Google Ads conversion account” and “Conversion reporting” (Google for Developers).

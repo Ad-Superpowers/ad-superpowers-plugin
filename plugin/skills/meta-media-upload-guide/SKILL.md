@@ -1,14 +1,188 @@
 ---
 name: meta-media-upload-guide
-description: "This skill should be used when the user asks to \"upload a video to Meta\", \"upload an image to Meta\", \"push a local file into Meta media library\", \"use a Canva / Google Drive / Dropbox asset for an ad\", \"Meta says it can't upload my local file\", \"how do I get an image_hash\", \"bulk upload creatives\", or mentions \"image_url vs image_hash\", \"video_url vs video_id\", \"Meta Media Library\", \"Zakelijke media\", or \"Meta asset hosting\". Covers the complete decision tree from a file on disk to a usable Meta asset. Do NOT use for: ad copy (use meta-ad-copy-generator), video scripts (use meta-video-script-writer), creative strategy (use meta-creative-diversification-generator), CAPI / pixel setup (use meta-capi-implementation-guide)."
+description: "This skill should be used when the user asks to \"upload a video to Meta\", \"upload an image to Meta\", \"push a local file into Meta media library\", \"use a Canva / Google Drive / Dropbox asset for an ad\", \"Meta says it can't upload my local file\", \"how do I get an image_hash\", \"bulk upload creatives\", or mentions \"image_url vs image_hash\", \"video_url vs video_id\", \"Meta Media Library\", \"Zakelijke media\", or \"Meta asset hosting\". Use for one JPEG/PNG or MP4 across selected Meta, Google Ads, LinkedIn and TikTok accounts, from private upload to campaign concepts. Do NOT use for: ad copy (use meta-ad-copy-generator), video scripts (use meta-video-script-writer), creative strategy (use meta-creative-diversification-generator), CAPI / pixel setup (use meta-capi-implementation-guide)."
 ---
 # Meta Media Upload Guide
 
-Requires the Ad Superpowers MCP server with a Meta Ads connection.
+Use this guide to bring one local image or video into the selected ad accounts and prepare campaign concepts. Each destination needs its own media handle. For a Meta URL, existing library asset, folder or placement variant, see the Meta paths below.
 
-The single source of truth for getting creative assets into Meta Ads when using Ad Superpowers' MCP tools. It answers the question **"why won't Claude upload my local file?"**.
+## One file to campaign concepts
 
-## Choose the upload route
+Start at the branch that matches the request. If the user supplied media or a brief
+and only wants campaign concepts, go directly to **Prepare the selected destinations**.
+
+### Build a brief from Meta performance
+
+When the user requests a brief based on Meta results, select the Meta source account
+and the campaign if specified. Open the read-only fatigue analysis with these `skill` arguments:
+
+```json
+{"action": "get", "skill_id": "meta-creative-fatigue-analyzer", "section": "Fatigue Detection Algorithm"}
+```
+
+Use the analyzer for its read calls. For Creative Refresh use the workflow's triage
+score and compare two adjacent, completed seven-day periods in the account time zone.
+Use `meta_get_creatives` for the source account or campaign and `meta_get_insights`
+at ad level for each period.
+Match ads by ID. Use their observed performance and creative details to prepare the
+brief. Treat a fatigue signal as a hypothesis. Check the campaign objective's outcome
+and recent changes to audience or placements before recommending a refresh. When
+counting concepts, report how many delivering ads had creative details. If coverage
+is partial, report the observed count as a lower bound. Report missing evidence if
+the account is unavailable. Return the brief when that is the deliverable. For a
+requested concept, continue to **Prepare the selected destinations** with that brief.
+
+### Prepare the selected destinations
+
+Ask which accounts should receive this file. List the relevant connected accounts with
+`meta_list_ad_accounts()`, `google_ads_list_accounts()`, `linkedin_list_ad_accounts()`
+or `tiktok_list_advertisers()`. Show platform, account name and ID, intended campaign/ad
+set or group, ad format and any missing inputs. Use only the selected destinations.
+The user may select two accounts on the same platform. Give each its own row.
+
+**Before reserving.** Reuse a verified asset in the same destination when possible.
+For a new upload, confirm client access to the original bytes **and** an HTTP PUT client.
+A chat attachment or a pathname alone establishes neither. Without both capabilities,
+skip staging. Offer an existing account-library ID, an already approved direct HTTPS URL
+on Meta or TikTok, or a manual upload to the named destination followed by ID lookup.
+LinkedIn and Google Ads finalizers require a private stage. Keep that row manual until
+the user returns with a verifiable account asset. Never make a private file public to obtain a URL.
+
+The original bytes and embedded metadata pass through Ad Superpowers and temporary private
+storage to each approved destination. Retain the original. Check the file against each row:
+
+| File | Staging policy |
+|---|---|
+| JPEG or PNG | Single-frame, at most 20,000,000 bytes and 16 million pixels. Use `image/jpeg` or `image/png`. |
+| MP4 | H.264, optional AAC, at most 500,000,000 bytes and 1920 pixels per dimension. Meta requires at least 120 pixels per dimension. Meta and Google Ads accept 1–1800 seconds. LinkedIn accepts 3–1800 seconds and TikTok 3–600 seconds, both from 75 KiB. |
+
+**Stage and PUT once per account.** Calculate the exact byte count and SHA-256 locally
+once per file. Confirm the workspace, connection, destination and permission to upload.
+For LinkedIn set `owner_organization_urn` to the verified organization owning that
+account and verify posting scopes. TikTok needs Creative Management access to this advertiser.
+Before staging, agree the exact filename: uploading identical bytes can rename existing material. For Google video, get explicit approval for an existing advertiser-owned
+YouTube `video_channel_id`, `video_privacy` (PUBLIC or UNLISTED), `video_title` and
+`video_description` (may be empty). Anyone with the link can watch an UNLISTED video.
+If neither visibility is acceptable, leave Google blocked on visibility; a manual upload cannot grant permission to publish. Omit these extra fields on other rows.
+
+```python
+stage = assets_stage(platform=platform, account_id=account, asset_type=kind,
+                     filename=filename, content_type=mime, size_bytes=size,
+                     sha256_expected=sha256, **destination_fields)
+```
+
+On success, save the stage ID to the account row. Process destinations sequentially (at most five open stages per workspace). From the client send the original file
+with the returned `method`, `upload_url` and `headers`. Keep this capability in memory,
+out of chat, logs, command arguments and the checkpoint. On HTTP 201 finalize that
+stage, saving its receipt before reading back. Compare the receipt SHA-256 with the original. Use the exact staged filename for
+`name`, `title`, `file_name` or `asset_name` below and preserve it on resume.
+
+| Destination | Finalize this row | Read back in this account before attaching |
+|---|---|---|
+| Meta image | `meta_upload_image(account_id=account, stage_id=s, name=filename)` | `meta_query(account_id=account, entity_type="adimages", hashes=[image_hash], format="full")`. Match the returned hash. |
+| Meta video | `meta_upload_video(account_id=account, stage_id=s, title=filename)` | Repeat with `action="status"`. Match `video_id` and require `ready_for_use=true`. |
+| Google Ads image or video | `google_ads_upload(customer_id=account, stage_id=s, asset_name=filename, asset_type=kind)` | Same call with `action="status"`. For image verify the recorded IMAGE `resource_name`. For video retain the upload resource, require verified channel and privacy, `PROCESSED`, `ready_for_use=true` and the returned YouTube `video_id`. |
+| LinkedIn image or video | `linkedin_upload(ad_account_id=account, stage_id=s, asset_name=filename)` | Same call with `action="status"`. Match the recorded `asset_urn` and owner, require `AVAILABLE` and `ready_for_use=true`. |
+| TikTok image | `tiktok_upload(advertiser_id=account, asset_type="image", file_name=filename, stage_id=s)` | `tiktok_get_asset_info(advertiser_id=account, asset_type="image", asset_ids=[image_id], include_images=False)`. Match the image ID. |
+| TikTok video | `tiktok_upload(advertiser_id=account, asset_type="video", file_name=filename, stage_id=s)` | Same call with `action="status"`. Require `library_readable=true` for the matching `video_id`, then inspect `suggested_cover_image_ids`. An unreadable video stays unverified even with a cover. A missing cover needs a later read or an approved cover from this advertiser. |
+
+**Prepare a concept for each destination.** Record the headline, copy, click target,
+native media ID, selected parent and proposed ad format. A local proposal can be handed
+off at this point. Request separate permission before writing the reviewed concept.
+Verify placement, permissions and ad-type requirements with the selected account:
+
+- **Meta.** Verify the ad set, Page and placement identity. For a standard single-media
+  ad, pass exactly one verified `image_hash` or `video_id` to `meta_create_ad` with
+  `status="PAUSED"`. Read the returned ad ID using `meta_query` and the creative ID
+  using `meta_get_creatives(scope="single", ...)`. Match ad set, status and media.
+- **Google Ads.** For a Performance Max concept select an existing PAUSED campaign
+  and PAUSED asset group in this ten-digit customer, verify image dimensions/field
+  type or video eligibility and inspect existing links. Use the image asset resource
+  directly. For video look up `asset.resource_name` by `asset.youtube_video_asset.youtube_video_id`
+  in this customer. If absent after a confirmed first upload and no previous association attempt,
+  the separately approved operations below create the Ads asset and link it atomically.
+  If an asset already exists, use its real resource and only the missing link operation.
+  Reuse a matching existing link. For another ad type verify its own association contract,
+  or hand the asset and intended destination to the user in Google Ads.
+
+  Pass this request to `google_ads_mutate`, filling the four placeholders from the
+  selected row. The negative ID links the two operations within the same request.
+
+  ```json
+  {
+    "customer_id": "<customer>",
+    "validate_only": true,
+    "operations": [
+      {"assetOperation": {"create": {
+        "resourceName": "customers/<customer>/assets/-1", "name": "<filename>",
+        "youtubeVideoAsset": {"youtubeVideoId": "<processed-video-id>"}
+      }}},
+      {"assetGroupAssetOperation": {"create": {
+        "assetGroup": "<asset-group-resource>", "asset": "customers/<customer>/assets/-1",
+        "fieldType": "YOUTUBE_VIDEO", "status": "PAUSED"
+      }}}
+    ]
+  }
+  ```
+
+  Submit the same operations with `validate_only=False` only after successful validation
+  and approval for the association. Immediately before submitting, verify both parent
+  statuses are still PAUSED using a current observation (check in Google Ads if the
+  GAQL read is cached). Keep the link itself PAUSED. If the provider refuses this
+  payload or the parent state cannot be confirmed, hand off the local concept. For
+  images use the matching image field type with the same paused link, for
+  example `SQUARE_MARKETING_IMAGE` for an eligible square image. Read back
+  `asset_group_asset.asset_group`, `asset_group_asset.asset`, `asset_group_asset.field_type`
+  and `asset_group_asset.status` with `google_ads_run_gaql` for the returned association,
+  and require a PAUSED link to the expected asset and group. Record both parents’ current statuses. Keep the upload resource, YouTube ID, Ads asset
+  and group link as distinct values. Validation alone leaves the concept unlinked. Source: Google Ads API, “Upload videos”, steps 3 and 4.
+- **LinkedIn.** Verify organization posting rights, the account's campaign and
+  `SPONSORED_UPDATES` type with `STANDARD_UPDATE` (image) or `SINGLE_VIDEO` (video).
+  Confirm the campaign/group cannot serve. Review the exact media URN, copy and one
+  click target (approved landing page + CTA, or eligible lead form). Ask explicitly
+  about the PUBLIC/PUBLISHED dark post that inline creation also creates. With no
+  permission to publish that post, stop at the local proposal. With permission use
+  `linkedin_manage(ad_account_id=account, object_type="creative", action="create_inline", payload=...)` and retain
+  creative and post URNs. Verify the creative's campaign, DRAFT and `isServing=false`
+  using `linkedin_query(account_id=account, entity_type="serving_diagnosis", entity_id=creative_urn)`.
+  Read the campaign's creatives with `linkedin_query(account_id=account, entity_type="creatives", campaign_id=campaign, format="full")`.
+  Match the post URN, media ID and stored landing page with the approved proposal.
+  Post read-back needs organization read access. The MCP post summary omits the
+  author and feed distribution. Record these as unverified until the user inspects
+  that post in LinkedIn and confirms the intended author and `feedDistribution=NONE`. Report `landing_page_mismatch`, `sibling_landing_page_mismatch` or missing
+  verification alongside the known IDs. Hold review on any discrepancy.
+- **TikTok.** Verify write scopes, campaign family, ad group, objective/placement
+  eligibility and the advertiser's authorized identity (including BC ID for BC_AUTH_TT).
+  For a regular ad use `tiktok_manage(advertiser_id=account, object_type="ad", action="create", payload=...)` with
+  `adgroup_id` and `creatives`. A supported SINGLE_IMAGE takes `image_ids=[image_id]`.
+  SINGLE_VIDEO needs `video_id` and `image_ids=[cover_id]`. Omit launch confirmation.
+  Read back each returned ad using `tiktok_query`, matching its ad group, material
+  and `operation_status=DISABLE`. For Smart+ use its own schema or leave a manual
+  concept with the verified material. Never substitute a regular ad without approval.
+
+**Resume and report.** Keep a private checkpoint per workspace, bound connection,
+platform, account and file SHA-256. Include filename, stage ID, PUT result, immutable
+finalizer inputs, native receipt/ID, latest observation, concept parent/ID/status,
+missing input or approval. For the user, show one row per account:
+
+| Platform / account | File / stage / PUT | Media ID and observed status | Concept / parent / verified status | Next action or approval |
+|---|---|---|---|---|
+
+Record a refused row with its reason, skip its PUT/finalizer and continue independent
+authorized rows. Resume a processing row with the status read only. Preserve an accepted
+receipt if read-back fails. Reuse verified media and confirmed concept IDs, including on
+a second run. If PUT's reply was lost, finalize the known stage once to learn its state.
+If the workspace reaches its open-stage limit, finish or wait for existing reservations before opening another. On `finalization_in_progress` or `finalization_capacity_exceeded`, follow the timing
+hint with the same stage, account and name. Meta image `finalization_retryable` permits
+the indicated same-stage retry. After a lost reservation reply, reconcile first.
+Only an explicit `upload_capacity_exceeded` with `upload_attempt_consumed=false` allows
+a same-URL PUT retry after Retry-After. For ambiguous upload, attachment or create
+outcomes preserve every ID, stop writes on that row and reconcile in the destination.
+An empty lookup alone cannot clear uncertainty. Distinguish uploaded, processing,
+manually pending, refused, uncertain and linked/verified. Activation or spend requires
+a separate instruction naming the account and concept.
+
+## Choose the Meta upload route
 
 Reuse an existing destination-account `image_hash` or `video_id` first (PATH B).
 For a **local JPEG/PNG up to 20 MB (20,000,000 bytes)**, prefer **private staging** when `assets_stage`
@@ -139,7 +313,7 @@ meta_create_ad(..., image_hash=hash_to_use)
 ## PATH C — Local JPEG/PNG with private staging (preferred)
 
 Image generation is an external/client function, not an MCP upload capability.
-For video use PATH D; for another platform use its own guide and inputs.
+For a Meta video use PATH D. For other destinations use “One file to campaign concepts” above.
 A stage is bound to its platform, account and media type. The byte transfer bypasses the MCP payload, but
 metadata and files already given to an AI client may still be in its context.
 

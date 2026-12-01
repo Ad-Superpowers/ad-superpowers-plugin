@@ -57,7 +57,7 @@ Solution:
 ├── Disable ad blockers
 ├── Check device selector in DebugView
 ├── Check GTM Preview
-└── Accept consent, retry
+└── Record the actual consent choice and its effect on visibility
 
 
 PROBLEM: Duplicate events

@@ -2,6 +2,20 @@
 
 All notable changes to the Ad Superpowers Claude plugin will be documented in this file.
 
+## [2.7.10] - 2026-11-30
+
+- Find the Google Ads conversion tracking debugger by asking for the “trackingdebugger”.
+  Select the advertiser, purchase action and reporting period once. The guide separates
+  the Ads report from checking a single order in Tag Assistant.
+- Carry one media file into campaign concepts for Meta, Google Ads, LinkedIn and TikTok.
+  The creative refresh command explains how to handle each platform.
+- The GAQL guide, ecommerce ROAS optimizer and keyword opportunity finder work with
+  report rows and, where enabled, datasets for larger results.
+- Trace a missing purchase from the published Tag Manager container to GA4. The consent
+  guides and container audit cover consent defaults.
+- The getting-started and connection troubleshooting guides lead from a connected
+  platform to a first account report.
+
 ## [2.7.9] - 2026-11-17
 
 Auction insights advice matches what the Google Ads API allows.

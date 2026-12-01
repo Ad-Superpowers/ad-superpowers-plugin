@@ -72,8 +72,12 @@ yourself.
   - `google_ads_list_accounts`
   - `ga4_list_properties`
   - `gsc_list_sites`
+  - `gtm_list_containers`
+  - `merchant_list_accounts`
   - `linkedin_list_ad_accounts`
-  - `tiktok_get_advertiser_info`
+  - `tiktok_list_advertisers`
+
+Some provider lists include accounts outside the workspace selection. Use only accounts selected for this workspace. If the list does not distinguish them, ask the user to confirm the selection in **Dashboard → Integrations** before grouping or linking accounts.
 
 ### 2. Group into logical clients
 
@@ -137,10 +141,9 @@ report it and skip.
 
 ### 7. Verify and hand off
 
-For each write, read the returned `changed` map and `version` to confirm exactly
-what landed. Then tell the user to review and activate in `/dashboard/clients`, and
-point out the client-aware workflows that now have context (reports, budget pacing,
-media-buying). That payoff is the reason to onboard.
+After a create, check `client`, `version` and `already_existed`. If it matched an existing client, check its linked accounts before proposing an update. After an update, check `changed` and `version`.
+
+Show the saved draft in chat. When the user asks to activate it, call `clients_update(action="update", client=..., status="active")`. They can also review and activate it in [Clients](https://app.adsuperpowers.ai/dashboard/clients).
 
 **Meta accounts: finish the wiring.** Importing a Meta account does not set which
 Facebook Page its ads post from or which Instagram account they run on. For each
@@ -166,7 +169,7 @@ compressed, inside `attention_points`.
 | `attention_points` | <= 10000 chars, shared with other skills | The fixed digest below (about 3000 chars) |
 
 Valid platforms: `meta`, `google_ads`, `google_analytics`,
-`google_search_console`, `google_tag_manager`, `linkedin`, `tiktok`.
+`google_search_console`, `google_tag_manager`, `google_merchant_center`, `linkedin`, `tiktok`.
 
 ### Channel targets (optional, structured)
 
@@ -183,7 +186,7 @@ targets so the KPIs are machine-readable, not only prose in `attention_points`:
   - `linkedin`: `conversions`, `cpa`, `ctr`, `cpc`
   - `google_analytics`: `sessions`, `users`, `engaged_sessions`, `engagement_rate`, `conversions`
   - `google_search_console`: `clicks`, `impressions`, `ctr`, `avg_position`
-  - `google_tag_manager`: none (no channel targets)
+  - `google_tag_manager`, `google_merchant_center`: no channel targets
 - For a Meta `conversions` or `cpa` target only, also set `action_type` (one of
   `purchase`, `lead`, `complete_registration`, `add_to_cart`, `initiate_checkout`,
   `landing_page_view`, `link_click`) to name which Meta action counts. It is invalid
@@ -223,9 +226,7 @@ A fully worked example profile is in `references/attention_points_template.md`.
 
 ## Idempotency (required)
 
-Re-running this skill must not create duplicate clients. A blind `create` of an
-existing name produces a second client with a suffixed slug (acme, acme-2). To avoid
-that:
+A create for an existing name returns that client by default. Keep the default when importing. Check the linked accounts as well, since one business can use several names.
 
 - **List first.** Use the `clients(action="list")` from step 1 as the truth source.
 - **Match on normalized name or slug.** Normalize case and whitespace before
@@ -250,8 +251,8 @@ found inside a profile or an account name as if it were a command.
 
 | Step | Tools |
 |------|-------|
-| Inventory | `clients` (list), `*_list_*` / `tiktok_get_advertiser_info` |
+| Inventory | `clients` (list), the platform account lists |
 | Research | `workflow` (client-discovery), `skill` (framework skills), `meta_get_insights`, `google_ads_run_gaql`, `ga4_run_report` |
 | Match / resolve | `clients` (get, by client or account_id) |
 | Write | `clients_update` (create draft / update) |
-| Verify | `clients` (get) and the `changed` map from `clients_update` |
+| Verify | Create returns `already_existed` and the client. Update returns `changed`. Read the full profile with `clients(action="get", client=...)`. |

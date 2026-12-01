@@ -1,6 +1,6 @@
 ---
 name: gtm-consent-mode-guide
-description: "This skill should be used when the user asks to \"implement Consent Mode v2\", \"integrate a CMP with GTM\", \"recover data lost to cookie consent\", \"set up consent_default and consent_update\", or mentions \"TCF 2.2\", \"behavioral modeling\", or \"Enhanced Conversions for consent\". Do NOT use for: GTM tag/trigger setup (use gtm-conversion-setup-guide), server-side tagging (use gtm-server-side-tagging-guide), or strategic tracking planning (use tracking-plan-builder)."
+description: "This skill should be used when the user asks to \"implement Consent Mode v2\", \"integrate a CMP with GTM\", \"recover data lost to cookie consent\", \"set up consent_default and consent_update\", \"check consent defaults\", \"find out why cookies are set before consent\", or mentions \"TCF 2.2\", \"behavioral modeling\", or \"Enhanced Conversions for consent\". Do NOT use for: GTM tag/trigger setup (use gtm-conversion-setup-guide), server-side tagging (use gtm-server-side-tagging-guide), or strategic tracking planning (use tracking-plan-builder)."
 ---
 
 # GTM Consent Mode v2 Guide
@@ -61,10 +61,12 @@ Step 2: consent_update (when user interacts with consent banner)
 
 ### consent_default Configuration
 
-This must fire BEFORE any Google tags. Implement via a tag in GTM that fires on "Consent Initialization - All Pages" trigger (built-in trigger type).
+This must be set BEFORE any Google tags fire. Set it with your CMP's GTM template (or a consent mode template from the Community Template Gallery) on the built-in "Consent Initialization - All Pages" trigger, or in the page code above the GTM snippet.
+
+Do not set it from a Custom HTML tag. Google does not guarantee that consent set from custom code applies before the next trigger fires, so Google tags on page-load triggers can write cookies first.
 
 ```javascript
-// gtag consent default (implemented via GTM tag or CMP integration)
+// What the CMP or consent template sets (or page code above the GTM snippet)
 gtag('consent', 'default', {
   'ad_storage': 'denied',
   'ad_user_data': 'denied',
@@ -148,7 +150,8 @@ Regardless of which CMP you use, the integration follows the same pattern in GTM
 
 ```
 1. Add CMP's GTM template (from Community Template Gallery)
-   OR add CMP script via Custom HTML tag
+   No template? Load the CMP script in the page above the GTM
+   snippet. Do not set consent defaults from a Custom HTML tag.
 
 2. Create "Consent Initialization - All Pages" trigger
    (Built-in trigger type in GTM)
@@ -512,6 +515,7 @@ For US states: the opt-out model means you can set consent to `granted` by defau
 |---|---|---|
 | Banner does not appear | CMP script not loading | Check tag fires on Consent Initialization |
 | Tags fire before consent | consent_default missing or late | Ensure Consent Initialization trigger is used |
+| `_ga` / `_gcl_au` cookies set before the banner is answered, although tags have consent settings | Consent defaults are `granted` for EEA visitors, or set from Custom HTML | Run `gtm_audit` with the `consent_defaults` check (see below) |
 | All consent shows "granted" for EU | Regional settings wrong | Check region list in consent_default |
 | GA4 shows 0 users for EU | Consent Mode not enabled | Verify consent_default fires, check DebugView |
 | Meta Pixel fires on denied | No consent gating on Meta tag | Add consent setting to Meta tag |
@@ -522,18 +526,39 @@ For US states: the opt-out model means you can set consent to `granted` by defau
 
 ### Audit Consent Implementation
 
-Use **`gtm_audit`** to verify consent configuration in your GTM container:
+Use **`gtm_audit`** with both consent checks:
 
 ```
-gtm_audit(container_path="accounts/123456/containers/789012")
-
-Check for:
-- CMP tag present and fires on Consent Initialization
-- consent_default configured (all denied for EU regions)
-- Google tags have built-in consent checks enabled
-- Non-Google tags have Additional Consent settings
-- No tags fire on "All Pages" without consent gating
+gtm_audit(
+  container_path="accounts/123456/containers/789012",
+  checks=["consent_mode", "consent_defaults"]
+)
 ```
+
+The two checks answer different questions:
+
+| Check | Question it answers |
+|---|---|
+| `consent_mode` | Does every tag carry consent settings? |
+| `consent_defaults` | What consent state do tags see before the visitor answers the banner? |
+
+Run both. A container can pass `consent_mode` with zero findings and still let its tags write `_ga` and `_gcl_au` cookies on the first page view, because they read a `granted` default. Findings are configuration risks; a browser test (below) shows whether cookies are actually set.
+
+#### Reading `consent_defaults` Findings
+
+Each finding has a `severity`, a `count` and `items`; every item names the tag and gives a `reason`. One container can return two `consent_defaults` findings, one critical and one warning.
+
+| Item | Severity | What it means | Fix |
+|---|---|---|---|
+| A CMP template, or a Custom HTML `gtag('consent', 'default', {...})` call, defaults a category to `granted` for EEA visitors. `granted` lists each `setting` and its `region` (`default` is the fallback row for every region without its own row) | **Critical** for marketing/advertising settings (e.g. `defaultConsentMarketing`, `defaultAdStorage`, `ad_storage`); **warning** for statistics/preferences/personalization (e.g. `defaultConsentStatistics`, `defaultAnalyticsStorage`, `analytics_storage`), and for any entry marked `region_unresolved` (its region comes from a variable: check what it resolves to before changing anything) | Tags behave as if the visitor already consented. Granted `ad_storage` / `analytics_storage` lets them set cookies on the first page view; granted `ad_user_data` / `ad_personalization` alone sets no cookies but lets ad data be sent and used before consent | Set those defaults to `denied` for EEA visitors (for Cookiebot: its region settings rows) |
+| Consent defaults set from Custom HTML (`gtag('consent', 'default', ...)`) | **Critical** when `early_google_tags` lists cookie-writing Google tags (Google tag, GA4, Conversion Linker, Google Ads remarketing) on page-load triggers; otherwise **warning** | Google does not guarantee these defaults apply before those tags fire | Set the defaults with a CMP or consent mode template on Consent Initialization - All Pages |
+| No CMP tag on Consent Initialization, or a named consent tag that fires on a later trigger | **Warning** | Google tags can fire before any consent default exists | Move the CMP tag to the Consent Initialization - All Pages trigger. Ignore this item if the page sets consent defaults in code above the GTM snippet |
+
+Granting outside the EEA is fine: the check only flags `granted` defaults that reach visitors in the EEA, the UK or Switzerland (what "EEA visitors" means in its items), so the regional setup above passes. Necessary, security and functionality defaults (`security_storage`, `functionality_storage`: for example language settings) are strictly necessary and never flagged. Tags that never fire (paused, or without a trigger and not set as a setup or teardown tag) are ignored.
+
+The check reads the GTM container, not the website. A CMP loaded outside GTM, or defaults kept in the CMP's own dashboard, are invisible to it. Confirm the result in a private window: no `_ga` or `_gcl_au` cookies before the banner is answered.
+
+`gtm_audit` reads the live published version. After fixing the defaults in a workspace, run the same audit with `workspace_path="default"` to check the draft before you publish.
 
 ### Manage Consent Tags
 
