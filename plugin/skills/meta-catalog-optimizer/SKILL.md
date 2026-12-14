@@ -1,6 +1,6 @@
 ---
 name: meta-catalog-optimizer
-description: "This skill should be used when the user asks to \"optimize product catalog\", \"improve catalog ad performance\", \"fix catalog feed issues\", or mentions \"Advantage+ Catalog Ads\", \"product set strategy\", or \"catalog feed optimization\". Do NOT use for: campaign structure (use meta-campaign-structure-advisor), creative diversification (use meta-creative-diversification-generator), full-funnel design (use meta-full-funnel-designer)."
+description: "Use this skill to inspect or manage Meta catalogs, create product sets, update products in batches, refresh feeds, fix catalog feed issues, or improve Advantage+ Catalog Ads performance. Also use it for product set strategy and catalog feed optimization. For campaign structure use meta-campaign-structure-advisor, for creative diversification use meta-creative-diversification-generator, and for full-funnel design use meta-full-funnel-designer."
 ---
 # Catalog Optimizer
 
@@ -8,7 +8,7 @@ description: "This skill should be used when the user asks to \"optimize product
 
 This skill helps optimize Meta product catalogs for Advantage+ catalog ads and Advantage+ sales campaigns, including feed optimization, product set strategies, and troubleshooting of common issues.
 
-> **Heads-up: catalog data is not reachable through MCP yet.** This release ships no catalog tool, so catalogs, product sets, and product-set items can be neither read nor created through Ad Superpowers. Use this skill for feed and product-set **strategy and diagnosis**, and inspect catalogs in Commerce Manager. With a product set ID from Commerce Manager, the catalog ad itself can still be created through MCP: an ad set whose `promoted_object` binds that product set, then `meta_create_ad(product_set_id=...)`. For the full ad creation sequence, `use meta-ad-launch-playbook`.
+Start with `meta_catalog_query` for live data. Follow **MCP Tool Integration** below for diagnosis and separately approved changes through `meta_catalog_create` or `meta_catalog_batch_items`. For a catalog ad, take the verified product set ID to `ad-launch-playbook`.
 
 ## Catalog Fundamentals
 
@@ -450,11 +450,54 @@ Sources: "About scheduled data feed uploads for catalogs" for the schedule optio
 
 ## MCP Tool Integration
 
+### Select the account and inspect the catalog
+
+Use `meta_list_ad_accounts()` to resolve the client's ad account. Catalog tools require `catalog_management`. If that permission is missing, ask the user to reconnect Meta and grant it. Keep the same workspace and account throughout.
+
+```python
+meta_catalog_query(account_id="act_...", entity_type="catalogs")
+```
+
+Match the requested catalog by ID, name and `source` (`owned` or `client`). Ask the user to choose if the account or catalog is ambiguous. The list pages internally. If `truncated=true`, report incomplete coverage and never assume a missing catalog needs to be created.
+
+Use the selected catalog ID for the first two calls below. For the third, use the ID of the intended set from the second call.
+
+```python
+meta_catalog_query(account_id="act_...", entity_type="diagnostics", entity_id="<catalog_id>")
+meta_catalog_query(account_id="act_...", entity_type="product_sets", entity_id="<catalog_id>")
+meta_catalog_query(account_id="act_...", entity_type="product_set_items", entity_id="<set_id>")
+```
+
+To check a specific SKU, filter by the merchant's retailer ID. Request plain field names. For paged product results, follow the returned cursor with `after` before reporting totals from rows.
+
+```python
+meta_catalog_query(account_id="act_...", entity_type="products", entity_id="<catalog_id>",
+                   fields=["retailer_id", "name", "price", "availability"],
+                   filter={"retailer_id": {"is_any": ["SKU-123"]}})
+```
+
+- For dynamic ads, inspect diagnostics whose `affected_channels` include `da`. Pass a nested item issue's `diagnostics[].type` as `error_type` on `products` or `product_set_items`. A zero count cannot rule out event-source or attribute issues.
+- Check `event_sources` and `event_stats` with the catalog ID to compare connected pixels and apps with matched and unmatched content IDs.
+- List `product_feeds` with the catalog ID. Use the feed ID for `feed_uploads` and `feed_upload_errors`. Errors refer only to the newest upload.
+
+If a product read or batch check returns Meta `#200 Permissions error`, report the result as unavailable. Never infer an empty catalog or missing SKU. Stop dependent changes, check account and catalog access, and avoid retry loops.
+
+### Make only the requested change
+
+For either write tool, first omit `confirmation_token`. Show the entire preview, including scope, warnings and irreversible effects. Wait for the user to return that preview's token. Never supply it on their behalf. Repeat the same arguments with the returned token. Get a fresh preview and approval for each change, expired token or changed input.
+
+- Use `meta_catalog_create` with `account_id`, `entity_type` and `action`. To create a `catalog`, supply its name and the account's `business_id`. To create a `product_set`, supply its name, `catalog_id` and `filter`. Check the resulting membership before using the set in ads.
+- For a `scheduled_feed`, establish the mode explicitly. A replace run can remove missing products permanently. Update mode preserves them. For `action="refresh"`, use the catalog ID and the feed's `entity_id`. Track the returned `upload_id` in `feed_uploads` before reporting ingestion.
+- To connect or disconnect a pixel, use `entity_type="event_source"`, `action="connect"` or `"disconnect"`, `catalog_id` and `pixel_id`. The pixel must belong to this ad account. Verify the link in `event_sources`.
+- Management deletes require an owned catalog. Deleting a catalog removes its products, sets and feeds. Deleting a feed also removes products loaded through it. On confirmation add `confirm_delete=True` and `confirm_delete_id` equal to the exact target ID (the set or feed ID for those deletes).
+- Use `meta_catalog_batch_items` with `account_id`, `catalog_id`, `item_type="PRODUCT_ITEM"` and `requests`. Each entry has a `method` (`CREATE`, `UPDATE` or `DELETE`) and `data` with the retailer ID in `id`. For deletes send only the ID in `data`. Keep `allow_upsert=False` unless the user explicitly wants updates to create missing products. Overwrites and deletes have no undo.
+
+Limit each batch to 5,000 operations, 500 deletes and 28 MB. After batch submission, call `meta_catalog_query(account_id="act_...", entity_type="batch_status", entity_id="<job_id>")`. Report per-item outcomes. Check pending items again and verify warnings, unknown results and `timed_out` or `indeterminate` jobs against the actual SKUs. Never resubmit an uncertain write. Reconcile in Commerce Manager if reads remain unavailable.
+
 ### Diagnosing Catalog Ad Performance with Live Data
 
 ```
-1. Catalog health and diagnostics: not available through MCP; in Commerce Manager, check
-   Catalog > Products (filtered by Issues) and Data sources (issue report per feed).
+1. Check the selected catalog's diagnostics, feed uploads and product set membership as above.
 
 2. Check catalog campaign ROAS and delivery:
 → meta_get_insights(account_id="...", fields=["spend","purchase_roas","cost_per_action_type","impressions","frequency"], date_preset="last_14d", level="campaign")
@@ -469,7 +512,7 @@ Sources: "About scheduled data feed uploads for catalogs" for the schedule optio
 
 `meta_get_insights` returns one page: while a response has `paging.next`, fetch the next page with `meta_query(account_id, "adsets", pagination_url=<paging.next>)` and add its rows.
 
-Use the results to see which campaigns, ad sets (product sets, audience windows) and creatives pull ROAS down; feed issues show only in Commerce Manager.
+Compare delivery and ROAS by ad set against product set membership, event matching and the timing of feed errors.
 
 ## Example Interaction
 
@@ -501,9 +544,9 @@ Use the results to see which campaigns, ad sets (product sets, audience windows)
 
 **QUICK CHECKS (do now):**
 
-1. **Catalog diagnostics** (Commerce Manager: Catalog > Products, filtered by Issues; not available through MCP):
-   - Are there warnings/errors?
-   - % approved products?
+1. **Catalog diagnostics** (use `meta_catalog_query` with `diagnostics` and `feed_uploads`):
+   - Which issues affect the advertised products?
+   - Did upload errors start when ROAS fell?
 
 2. **Events Manager → Test events** (in Events Manager only; not available through MCP)
    - Are ViewContent/ATC/Purchase firing correctly?

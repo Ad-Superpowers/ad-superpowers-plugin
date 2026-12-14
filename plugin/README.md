@@ -2,19 +2,20 @@
 
 Ad Superpowers sits between you and your ad platforms. One connection gives Claude Meta, Google Ads, GA4, Search Console, Tag Manager, Merchant Center, LinkedIn and TikTok, with client context, workflows and expert skills for agencies and PPC specialists.
 
-**124 expert skills** · **35 slash commands** (29 workflow, 6 utility) · **5 specialized agents** · **62 MCP tools**
+**125 expert skills** · **35 slash commands** (29 workflow, 6 utility) · **5 specialized agents** · **63 MCP tools**
 
 ## What you can do
 
 - **Audit an account** across channels and get the three changes that matter most.
 - **Report across clients**: weekly pulses, monthly reports and cross-platform comparisons from live data.
 - **Launch campaigns from a media plan** in minutes: Claude prepares each campaign, you check it, and new campaigns start paused.
+- **Manage Meta catalogs**. Review feed errors, choose a product set for an ad or preview a batch of price changes. Each catalog change needs your confirmation.
 
 ## Platforms
 
 | Platform | Skills | What you can do |
 |----------|-------:|------------------|
-| **Meta Ads** | 26 | Campaigns, ads and budgets, creative strategy and fatigue, audiences, catalog ads |
+| **Meta Ads** | 27 | Campaigns, ads and budgets, creative strategy and fatigue, audiences, catalogs and product batches |
 | **Google Ads** | 32 | GAQL reporting, Performance Max, keywords, bidding, campaign changes |
 | **Google Analytics 4** | 18 | Traffic and conversion reports, attribution, audiences, ecommerce |
 | **Google Search Console** | 2 | Search performance, keyword rankings, indexing, sitemaps |
@@ -29,6 +30,8 @@ Ad Superpowers sits between you and your ad platforms. One connection gives Clau
 1. In Claude, open **Customize → Plugins → Discover**, find **Ad Superpowers** and select **Add**. The plugin is saved to your account and also appears in Cowork and Claude Code.
 2. Open the plugin's **Connectors** tab and connect **Ad Superpowers**: sign in, choose your workspace and allow access. Adding the plugin does not connect anything by itself.
 3. Connect your ad platforms once in the dashboard at [app.adsuperpowers.ai](https://app.adsuperpowers.ai/dashboard/integrations).
+
+If your existing Meta connection lacks catalog access, reconnect Meta in the dashboard and grant permission to manage your product catalogs.
 
 Skills, commands and the connector work in chat, Cowork and Claude Code. The five agents run in Cowork and Claude Code.
 

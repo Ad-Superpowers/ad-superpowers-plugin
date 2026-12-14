@@ -6,11 +6,17 @@ description: "This skill should be used when the user asks to \"audit a Google A
 
 Systematic framework for performing complete Google Ads account audits, including health scoring, issue identification, and prioritized recommendations.
 
+## Select the scope
+
+Match the advertiser with `google_ads_list_accounts()`. Use its ten-digit `id` as `customer_id` for the reports below. If access is denied, report the unavailable account. For a Search campaign with declining primary purchases, open `skill(action="get", skill_id="google-performance-troubleshooter")` immediately. Pass the advertiser and campaign IDs, both account-local date ranges, currency, purchase definition, source totals and any gaps. Use the diagnosis to identify the segment and one next check.
+
+For an account-wide audit, follow `skill(action="get", skill_id="google-gaql-query-guide", section="Working with a large report")` when reading each report.
+
 ## MCP Tool Integration
 
 ```
 STEP 1: Account-level performance snapshot
-google_ads_run_gaql(query="
+google_ads_run_gaql(customer_id=customer_id, query="
   SELECT
     campaign.name, campaign.status,
     campaign.advertising_channel_type,
@@ -27,7 +33,7 @@ google_ads_run_gaql(query="
 ")
 
 STEP 2: Keyword quality check
-google_ads_run_gaql(query="
+google_ads_run_gaql(customer_id=customer_id, query="
   SELECT
     campaign.name, ad_group.name,
     ad_group_criterion.keyword.text,
@@ -44,13 +50,13 @@ google_ads_run_gaql(query="
   LIMIT 100
 ")
 
-STEP 3: Conversion action review
-google_ads_run_gaql(query="
+STEP 3: Current conversion actions (set conversion_customer_id to the advertiser or its verified conversion owner)
+google_ads_run_gaql(customer_id=conversion_customer_id, query="
   SELECT
     conversion_action.name, conversion_action.status,
     conversion_action.category,
     conversion_action.counting_type,
-    conversion_action.include_in_conversions_metric,
+    conversion_action.primary_for_goal,
     conversion_action.attribution_model_settings.attribution_model
   FROM conversion_action
   WHERE conversion_action.status = 'ENABLED'
@@ -203,23 +209,23 @@ LOW (Fix within 1 month):
 Run these GAQL queries to check 10 items:
 
 □ 1. Conversions in last 7 days?
-   → google_ads_run_gaql(query="SELECT metrics.conversions FROM customer WHERE segments.date DURING LAST_7_DAYS")
+   → google_ads_run_gaql(customer_id=customer_id, query="SELECT metrics.conversions FROM customer WHERE segments.date DURING LAST_7_DAYS")
 □ 2. Campaigns with "Limited" status?
-   → google_ads_run_gaql(query="SELECT campaign.name, campaign.serving_status FROM campaign WHERE campaign.serving_status != 'SERVING'")
+   → google_ads_run_gaql(customer_id=customer_id, query="SELECT campaign.name, campaign.serving_status FROM campaign WHERE campaign.serving_status != 'SERVING'")
 □ 3. Learning phase issues?
    → Check campaign.bidding_strategy_type and recent budget changes
 □ 4. CPA/ROAS vs target?
-   → google_ads_run_gaql(query="SELECT campaign.name, metrics.cost_per_conversion, metrics.conversions_value, metrics.cost_micros FROM campaign WHERE segments.date DURING LAST_7_DAYS AND campaign.status = 'ENABLED' ORDER BY metrics.cost_micros DESC")
+   → google_ads_run_gaql(customer_id=customer_id, query="SELECT campaign.name, metrics.cost_per_conversion, metrics.conversions_value, metrics.cost_micros FROM campaign WHERE segments.date DURING LAST_7_DAYS AND campaign.status = 'ENABLED' ORDER BY metrics.cost_micros DESC")
 □ 5. Top/Worst campaign performance?
    → Same query as #4 — sort by cost_per_conversion ASC/DESC
-□ 6. Search Terms check (random sample)?
-   → google_ads_run_gaql(query="SELECT search_term_view.search_term, metrics.impressions, metrics.clicks, metrics.conversions FROM search_term_view WHERE segments.date DURING LAST_7_DAYS AND metrics.impressions > 5 ORDER BY metrics.clicks DESC LIMIT 50")
+□ 6. Search terms with the most clicks?
+   → google_ads_run_gaql(customer_id=customer_id, query="SELECT search_term_view.search_term, metrics.impressions, metrics.clicks, metrics.conversions FROM search_term_view WHERE segments.date DURING LAST_7_DAYS AND metrics.impressions > 5 ORDER BY metrics.clicks DESC LIMIT 50")
 □ 7. Ad Strength distribution?
-   → google_ads_run_gaql(query="SELECT ad_group_ad.ad_strength FROM ad_group_ad WHERE ad_group_ad.status = 'ENABLED'")
+   → google_ads_run_gaql(customer_id=customer_id, query="SELECT ad_group_ad.ad_strength FROM ad_group_ad WHERE ad_group_ad.status = 'ENABLED'")
 □ 8. Budget spend rate?
    → Compare metrics.cost_micros vs campaign.campaign_budget (budget resource)
 □ 9. Impression Share (top campaign)?
-   → google_ads_run_gaql(query="SELECT campaign.name, metrics.search_impression_share, metrics.search_budget_lost_impression_share FROM campaign WHERE segments.date DURING LAST_7_DAYS AND campaign.status = 'ENABLED' ORDER BY metrics.cost_micros DESC LIMIT 5")
+   → google_ads_run_gaql(customer_id=customer_id, query="SELECT campaign.name, metrics.search_impression_share, metrics.search_budget_lost_impression_share FROM campaign WHERE segments.date DURING LAST_7_DAYS AND campaign.status = 'ENABLED' ORDER BY metrics.cost_micros DESC LIMIT 5")
 □ 10. Recent changes (Change History)? (⚠️ UI-only — change_event resource has limited API access)
 
 QUICK SCORE: ___/10 items OK

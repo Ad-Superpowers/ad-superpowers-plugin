@@ -4,6 +4,8 @@ description: "This skill should be used when the user wants to launch a Meta cam
 ---
 # Meta Ad Launch Playbook
 
+**Catalog ads, including resumed launches.** Before choosing a starting step or making any change, call `meta_catalog_query(account_id="act_...", entity_type="catalogs")` for the intended client. Use `entity_type="product_sets"` with the selected catalog ID in `entity_id`, then `product_set_items` with the intended set ID. Verify the products. For existing parents, read the campaign and ad set with `meta_query` and compare their `promoted_object` IDs with the selected catalog and set. Stop on a mismatch, ambiguous target or failed verification. For catalog changes, follow the separate preview and approval steps in `catalog-optimizer`.
+
 Start with the intended destinations. For one JPEG, PNG or MP4 going to selected Meta, Google Ads, LinkedIn or TikTok accounts, use meta-media-upload-guide, section **One file to campaign concepts**. In a connector chat load it with `skill(action="get", skill_id="meta-media-upload-guide", section="One file to campaign concepts")`. Select the accounts and prepare one concept row per account before creating anything. For destinations other than Meta, complete those rows in the guide. For Meta, verify any saved campaign, ad set and ad IDs in their account first. With a verified ad, go straight to §4. With its intended ad set already present, start at §3. Only create a missing parent in §1 or §2 after approval for that parent. Keep its ID before continuing; reconcile an uncertain create before any further write. If the request is only for a proposal, return the rows for review.
 
 ## The journey at a glance
@@ -39,6 +41,8 @@ meta_query(account_id="act_...", entity_type="promotepages")   # Pages this acco
 
 ## §1 Create the campaign
 
+For catalog sales, set `objective="OUTCOME_SALES"` and `promoted_object={"product_catalog_id": "<catalog_id>"}` using the verified catalog. The product set belongs on the ad set in §2. The example below is for traffic.
+
 ```python
 meta_create(
     account_id="act_...",
@@ -62,6 +66,10 @@ Three things to internalize:
   - For the "which strategy and what number" decision, `use meta-bid-strategy-selector`. For CBO vs ABO and budget-split theory, `use meta-campaign-structure-advisor`.
 
 ## §2 Create the ad set
+
+For catalog ads, bind the verified product set in the ad set's `promoted_object.product_set_id`. Check the stored value before proceeding.
+
+For a standard traffic ad set, use the following example.
 
 ```python
 meta_create(
@@ -94,9 +102,11 @@ This is the choice that quietly breaks launches. Pick one:
 Two things people get wrong:
 
 - **`placement_assets` is NOT Dynamic Creative.** It builds an `asset_feed_spec` with placement `asset_customization_rules`, but that is just placement customization and runs on a **standard** ad set. Using `placement_assets` does not require — and should not be confused with — Dynamic Creative.
-- **`body_variants` requires a Dynamic Creative ad set.** If you pass two or more `body_variants` to an ad on a standard ad set, `meta_create_ad` checks the ad set first and stops with an error ("body_variants needs a Dynamic Creative ad set") before it creates anything. So decide here: if you want multiple text variants, create the ad set with `is_dynamic_creative=true`; if you just want one message shown well across placements, stay standard and use `placement_assets`. Meta's Help Center says that since June 2024 dynamic creative may be unavailable for new sales or app promotion ad sets in Ads Manager ("About dynamic creative in Meta Ads Manager"); if Meta rejects `is_dynamic_creative=true`, create separate ads instead.
+- **`body_variants` requires a Dynamic Creative ad set, unless it is an image or video ad with `placement_assets`.** A carousel needs a Dynamic Creative ad set for two or more texts even with `placement_assets`; `advantage_creative` takes a single text; with `extra_media` the texts go in the multi-media feed and need no Dynamic Creative ad set. If you pass two or more texts to an ad on a standard ad set without that exception, `meta_create_ad` checks the ad set first and stops with an error ("body_variants needs a Dynamic Creative ad set") before it creates anything. List every text in `body_variants`, the `body` included, in the order it should run: a `body` missing from the list is added as the first text on a PAUSED ad and refused on an ACTIVE one. So decide here: if you want multiple text variants, create the ad set with `is_dynamic_creative=true`; if you just want one message shown well across placements, stay standard and use `placement_assets`. Meta's Help Center says that since June 2024 dynamic creative may be unavailable for new sales or app promotion ad sets in Ads Manager ("About dynamic creative in Meta Ads Manager"); if Meta rejects `is_dynamic_creative=true`, create separate ads instead.
 
 ## §3 Creatives → ads
+
+For catalog ads, verify the existing ad set's `promoted_object.product_set_id` against the selection above. Pass that same ID to `meta_create_ad(product_set_id=...)` without media, then go to §4. Stop if the IDs differ or cannot be verified.
 
 This is where the playbook earns its keep: **orchestration**. The file-handling mechanics (how to upload, URL vs hash, filename→ratio matching, the full placement list) live in `media-upload-guide` — `use meta-media-upload-guide` for those and do not re-derive them here.
 
@@ -142,7 +152,7 @@ For local media, use the verified `image_hash` or ready `video_id` in this accou
 
 ### Batch writes and pacing
 
-There is **no bulk-create tool** — a batch is several `meta_create_ad` calls. You do not need to pace them yourself:
+An ad batch is several `meta_create_ad` calls. `meta_catalog_batch_items` handles catalog products only. The server manages pacing.
 
 - The server mirrors Meta's documented rate model (a write scores 3 points against a read's 1, per "Marketing API Rate Limiting"; **uploads count as writes**) and has an error-613 circuit breaker plus backoff on Meta's own usage headers. Follow provider backoff, staging capacity hints and ordinary workspace plan limits. The removal of a historical hourly cap does not mean unlimited calls or uploads.
 - Run the calls **sequentially** rather than as an unbounded parallel fan-out: sequential calls give clean per-ad results and let the server react to Meta's signals between calls.
@@ -165,10 +175,6 @@ Common stumbles and the fix:
 - "body_variants needs a Dynamic Creative ad set" → the ad set is standard. Put the ad in an ad set created with `is_dynamic_creative=true`, or drop `body_variants` and pass a single `body` (see §2).
 - Mixed image + video rejected → split into separate ads.
 
-**Honest limits (today):**
-- **Catalog / Advantage+ catalog ads:** `meta_create_ad(product_set_id=...)` creates a media-less catalog ad, but only in an ad set that binds a product set in `promoted_object.product_set_id` (the tool checks this before it creates anything). This release ships no catalog tool, so catalog data itself is not reachable through MCP; `use meta-catalog-optimizer` for the strategy.
-- **No bulk-create tool** — batch = sequential `meta_create_ad` calls (see §3).
-
 ## Complementary skills
 
 - `use meta-media-upload-guide` — get files into Meta (URL vs hash, hosting, filename→ratio, the full placement list).
@@ -176,7 +182,7 @@ Common stumbles and the fix:
 - `use meta-campaign-structure-advisor` — CBO vs ABO, budget splits, account structure.
 - `use meta-ad-copy-generator` / `use meta-video-script-writer` — produce the copy/script before you build.
 - `use meta-creative-diversification-generator` — plan the creative matrix (concepts × angles) feeding §3.
-- `use meta-catalog-optimizer` — catalog / DPA strategy.
+- `use meta-catalog-optimizer` — catalog diagnostics, product sets, feed and item changes, and DPA strategy.
 
 ## Account integrity reminder
 

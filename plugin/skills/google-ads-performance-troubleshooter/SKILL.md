@@ -12,15 +12,15 @@ Systematic guide for diagnosing and resolving Google Ads performance problems. S
 WHAT PROBLEM DO YOU HAVE?
 │
 ├─► CONVERSIONS DROPPED
-│   ���── Check 1: Is tracking intact? (tag firing, consent mode)
+│   ├── Check 1: Is tracking intact? (tag firing, consent mode)
 │   ├── Check 2: Have clicks dropped? (traffic issue vs conversion rate)
 │   ├── Check 3: Landing page changed? (speed, mobile, form broken)
 │   ├── Check 4: Traffic quality changed? (search terms, device mix)
-│   ├── Check 5: Competition/seasonality? (Auction Insights)
+│   ├── Check 5: Competition/seasonality? (inspect Auction Insights in the Google Ads UI)
 │   └── Detailed tree: See references/decision-trees.md "Conversion Drop Diagnosis"
 │
 ├─► CPA INCREASED / ROAS DECREASED
-│   ├── Check: Is conversion volume stable? (CPA up with same volume = bid issue)
+│   ├── Check: Which changed: spend, conversion volume, or both?
 │   ├── Check: New keywords/audiences? (lower intent traffic diluting efficiency)
 │   ├── Check: Auction competition? (competitor CPCs rising)
 │   ├── Check: Smart Bidding learning? (recent strategy change = 2-week volatility)
@@ -47,81 +47,38 @@ WHAT PROBLEM DO YOU HAVE?
 │   └── Detailed tree: See references/decision-trees.md "Quality Score"
 │
 └─► SMART BIDDING NOT WORKING
-    ├── Check: Sufficient conversions? (Min 30/month for tCPA, 50 for tROAS)
+    ├── Check: Sufficient conversions? (check recent volume and the bid strategy report)
     ├── Check: Learning period? (2 weeks after changes)
     ├── Check: Targets realistic? (not > 20% from actual performance)
     ├── Check: Conversion lag? (report may not yet show recent conversions)
     └── Detailed tree: See references/decision-trees.md "Bidding Problems"
 ```
 
-## MCP Tool Integration
+## Diagnose a Search campaign from a week review
 
+Keep the advertiser, campaign ID, account time zone, currency, two inclusive date ranges and purchase definition from the review. Match the advertiser against `google_ads_list_accounts()` and use its ten-digit `id` as `customer_id`. If access is denied, identify the unavailable source and stop that read. Keep other platforms’ attributed results separate.
+
+Use `skill(action="get", skill_id="google-gaql-query-guide", section="Working with a large report")` for GAQL pages and datasets. Use GAQL for historical performance. Use `google_ads_run_keyword_planner` for keyword ideas and forecasts when planning a campaign.
+
+Identify which purchase action resources counted for this campaign in both periods. Use the customer that owns the conversions for the settings lookup if the advertiser uses cross-account tracking. The JSON blocks are arguments for `google_ads_run_gaql`. Replace the placeholders with the selected IDs, ISO dates and returned action resource.
+
+```json
+{"customer_id":"<conversion-customer-id>","query":"SELECT conversion_action.resource_name, conversion_action.name, conversion_action.category, conversion_action.status, conversion_action.primary_for_goal, conversion_action.counting_type, conversion_action.click_through_lookback_window_days, conversion_action.attribution_model_settings.attribution_model FROM conversion_action WHERE conversion_action.category = 'PURCHASE'"}
 ```
-STEP 1: Quick performance overview
-google_ads_run_gaql(query="
-  SELECT
-    campaign.name,
-    campaign.status,
-    campaign.bidding_strategy_type,
-    metrics.cost_micros,
-    metrics.conversions,
-    metrics.cost_per_conversion,
-    metrics.conversions_from_interactions_rate,
-    metrics.search_impression_share,
-    metrics.search_budget_lost_impression_share,
-    metrics.search_rank_lost_impression_share
-  FROM campaign
-  WHERE campaign.status = 'ENABLED'
-    AND segments.date DURING LAST_14_DAYS
-  ORDER BY metrics.cost_micros DESC
-")
 
-STEP 2: Period-over-period comparison (detect degradation)
-google_ads_run_gaql(query="
-  SELECT
-    segments.date,
-    metrics.impressions,
-    metrics.clicks,
-    metrics.conversions,
-    metrics.cost_micros,
-    metrics.average_cpc
-  FROM campaign
-  WHERE campaign.name = 'CAMPAIGN_NAME'
-    AND segments.date DURING LAST_30_DAYS
-  ORDER BY segments.date DESC
-")
+Check the effective campaign goals (including custom goals), counting method, attribution model, window and reporting lag. Current settings describe today. Use the handoff or change history for settings during the comparison. If access or history is missing, qualify the comparison.
 
-STEP 3: Ad group & keyword drill-down (find the problem area)
-google_ads_run_gaql(query="
-  SELECT
-    ad_group.name,
-    metrics.impressions,
-    metrics.clicks,
-    metrics.conversions,
-    metrics.cost_micros,
-    metrics.cost_per_conversion
-  FROM ad_group
-  WHERE campaign.name = 'CAMPAIGN_NAME'
-    AND ad_group.status = 'ENABLED'
-    AND segments.date DURING LAST_14_DAYS
-  ORDER BY metrics.cost_micros DESC
-")
+Run each report below once per period with the same campaign ID and exact account-local dates. Use the purchase resource returned above, including its owning customer. For several verified purchase actions, use an `IN` filter containing their resource names. Read delivery separately so action segmentation never multiplies cost or clicks.
 
-STEP 4: Search terms quality check
-google_ads_run_gaql(query="
-  SELECT
-    search_term_view.search_term,
-    metrics.impressions,
-    metrics.clicks,
-    metrics.conversions,
-    metrics.cost_micros
-  FROM search_term_view
-  WHERE segments.date DURING LAST_14_DAYS
-    AND metrics.impressions > 10
-  ORDER BY metrics.cost_micros DESC
-  LIMIT 50
-")
+```json
+{"customer_id":"<customer-id>","query":"SELECT campaign.id, campaign.name, ad_group.id, ad_group.name, metrics.cost_micros, metrics.clicks FROM ad_group WHERE campaign.id = <campaign-id> AND campaign.advertising_channel_type = 'SEARCH' AND segments.date BETWEEN '<start-date>' AND '<end-date>'"}
 ```
+
+```json
+{"customer_id":"<customer-id>","query":"SELECT campaign.id, ad_group.id, segments.conversion_action, metrics.conversions FROM ad_group WHERE campaign.id = <campaign-id> AND campaign.advertising_channel_type = 'SEARCH' AND segments.date BETWEEN '<start-date>' AND '<end-date>' AND segments.conversion_action = '<action-resource>'"}
+```
+
+Sum purchase credit by ad group ID for each period and match it to delivery. Reconcile both periods against the campaign totals in the handoff. If they differ, show the unexplained amount and first reconcile the action selection, dates and coverage before attributing the decline. Carry zero-purchase delivery groups through the comparison once purchase coverage is complete. Divide cost micros by 1,000,000 for account currency. Calculate purchases per click and cost per purchase from the sums, leaving a rate undefined for a zero denominator. Google Ads assigns `metrics.conversions` to the interaction date. Recent weeks can still accrue credit.
 
 ## Key Thresholds
 
@@ -137,62 +94,8 @@ WHEN TO WORRY (vs normal fluctuation)
 └── ROAS: > 25% decline for 7+ consecutive days
 ```
 
-## Output: Troubleshooting Report Template
+## Answer the specialist
 
-```markdown
-# Performance Troubleshooting Report
+Give the campaign, both periods, source, purchase definition and coverage. Show spend, clicks and reported purchases side by side, then quantify each segment’s contribution to the change. Distinguish changes in total clicks, each segment’s click share and its purchases per click. With partial rows, report the observed subtotal and which comparison is still open.
 
-## Issue Summary
-- **Problem detected:** [Description]
-- **First signal:** [Date]
-- **Impacted campaigns:** [List]
-- **Severity:** [Critical/Warning/Info]
-
-## Symptoms
-| Metric | Previous Period | Current Period | Change |
-|--------|----------------|----------------|--------|
-| Impressions | [X] | [X] | [%] |
-| Clicks | [X] | [X] | [%] |
-| CTR | [X]% | [X]% | [%] |
-| Conversions | [X] | [X] | [%] |
-| CPA | €[X] | €[X] | [%] |
-| ROAS | [X]% | [X]% | [%] |
-
-## Root Cause Analysis
-
-### Investigated Factors
-- [ ] Conversion tracking: [OK/Issue found]
-- [ ] Landing page: [OK/Issue found]
-- [ ] Ad copy/creatives: [OK/Issue found]
-- [ ] Bidding strategy: [OK/Issue found]
-- [ ] Budget: [OK/Issue found]
-- [ ] Competition: [Changed/Stable]
-- [ ] Seasonality: [Yes/No]
-
-### Identified Cause
-**[Describe root cause]**
-
-Evidence:
-1. [Evidence 1]
-2. [Evidence 2]
-3. [Evidence 3]
-
-## Solutions
-
-### Immediate Actions (Now)
-1. [Action 1]
-2. [Action 2]
-
-### Short Term (This Week)
-1. [Action 1]
-2. [Action 2]
-
-### Long Term (Prevention)
-1. [Action 1]
-2. [Action 2]
-
-## Monitoring Plan
-- Daily check: [Metrics to monitor]
-- Weekly review: [KPIs]
-- Escalation trigger: [When to escalate again]
-```
+Give one check that would distinguish a plausible explanation. For example, when a single ad group has stable clicks and fewer purchases, compare the click shares of its visible search terms across the two periods, filtered to that campaign and ad group. State how many clicks the visible terms cover. A change in query intent remains a hypothesis until that check provides evidence.

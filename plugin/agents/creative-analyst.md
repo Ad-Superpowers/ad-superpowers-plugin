@@ -98,7 +98,7 @@ Check `xray.integrity` before any other number, and report spend the X-ray could
 5. Recommend: pause / refresh / replace / scale
 
 ### Catalog Ad Optimization
-1. Check catalog health and diagnostics in Commerce Manager (not available through MCP)
+1. Use `meta_catalog_query` to check the selected catalog's diagnostics, feed upload errors and product set membership. Flag gaps in the data and check missing details in Commerce Manager.
 2. Pull catalog campaign performance via `meta_get_insights`
 3. Identify underperforming product sets
 4. Recommend feed improvements, creative overlays, product set strategy

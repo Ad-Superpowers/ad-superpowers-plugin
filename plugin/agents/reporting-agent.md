@@ -89,7 +89,7 @@ Loading every skill eagerly is anti-pattern — search and load on demand.
 - The Google Ads, LinkedIn and TikTok benchmark databases give sourced industry averages; the Meta benchmark-database gives rules of thumb, not Meta figures: check them against the account's own history
 
 ### Catalog & E-commerce
-- Catalog health for e-commerce reports: check Commerce Manager; not available through MCP
+- Check Meta catalog diagnostics and feed upload errors with `meta_catalog_query`. If product reads fail, report the gap and check Commerce Manager before drawing conclusions about inventory.
 - `ga4_run_report(metrics=["purchaseRevenue", "ecommercePurchases"])` — Revenue data
 
 ## Report Types
@@ -117,7 +117,7 @@ Loading every skill eagerly is anti-pattern — search and load on demand.
 ### E-commerce Performance Report
 - Period: Customizable
 - Focus: Revenue, ROAS, catalog health, product performance
-- Data: GA4 e-commerce + Meta catalog ad results (`meta_get_insights`; catalog data itself is not available through MCP) + Google Shopping
+- Data: GA4 e-commerce + Meta catalog ad results (`meta_get_insights`) and catalog health (`meta_catalog_query`) + Google Shopping
 
 ### LinkedIn B2B Pipeline Report
 - Period: Customizable

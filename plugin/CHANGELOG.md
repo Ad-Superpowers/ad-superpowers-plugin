@@ -2,6 +2,18 @@
 
 All notable changes to the Ad Superpowers Claude plugin will be documented in this file.
 
+## [2.7.11] - 2026-12-14
+
+- Inspect Meta catalogs, feed errors and product sets with `meta_catalog_query`.
+  The ad launch playbook checks the selected product set before creating a catalog ad.
+- Preview and approve changes to catalogs, feeds and product sets with `meta_catalog_create`.
+  The catalog optimizer also walks you through product batches with
+  `meta_catalog_batch_items` and checks the results for each product.
+- Use the Ad Remake skill to plan an original ad in your own brand style based
+  on the format of a public example.
+- Pilot workspaces can list and configure client monitors with `monitors` and
+  `monitors_update`.
+
 ## [2.7.10] - 2026-11-30
 
 - Find the Google Ads conversion tracking debugger by asking for the “trackingdebugger”.

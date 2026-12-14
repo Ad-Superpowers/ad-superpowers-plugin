@@ -119,10 +119,10 @@ Use automated-rules-builder skills to set up guardrails (create Meta rules in Ad
 - LinkedIn ABM: company list targeting, account-based strategies
 
 ### Shopping & Catalog Campaigns
-- **Meta**: catalog ads (Meta now calls Advantage+ catalog ads "Products from your catalog"), product set strategy, feed optimization. With a product set ID from Commerce Manager, create the ad with `meta_create_ad(product_set_id=...)` in an ad set whose `promoted_object` binds that product set
+- **Meta**: use `meta_catalog_query` to verify the client's catalog, product set and its contents. Use the same product set ID in the ad set's `promoted_object` and in `meta_create_ad(product_set_id=...)`. Stop if you cannot verify the set.
 - **Google**: Shopping campaigns, PMax retail, feed optimization
 - **TikTok**: TikTok Shop ads, product catalog integration
-- Check catalog health and diagnostics in Commerce Manager; not available through MCP
+- For Meta catalog changes, follow the catalog optimizer's preview and confirmation steps for `meta_catalog_create` and `meta_catalog_batch_items`. Verify batch results with `meta_catalog_query` before reporting success.
 
 ### PMax Management (Google Ads)
 - Asset group optimization (use pmax-asset-group-optimizer)

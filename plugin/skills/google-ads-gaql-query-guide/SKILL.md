@@ -21,9 +21,11 @@ LIMIT n
 
 ## Working with a large report
 
-When datasets are enabled in your workspace, `google_ads_run_gaql` can return a summary and a `dataset_id` for a report too large to fit in one response. Pass that ID to `datasets` with `action="describe"` to check the columns and whether the report is complete. Use `action="query"` to filter rows or group and total the stored data. If `complete` is false, label aggregates as subtotals of the stored rows.
+Start with the returned `results`. While `partial` is true, pass `next_page_token` as `page_token` to `google_ads_run_gaql` with the same `customer_id` and unchanged query. Append each page once. If a page is unavailable, label the rows read so far as a subtotal and identify the missing coverage. A query with a LIMIT covers only its selection.
 
-If you need individual rows in the tool response, pass `result="rows"` and narrow the fields or date range until the result fits. If the user asks for a CSV, request it with `datasets_export` when write access permits. The link works once and expires within 60 minutes. Anyone with the link can use it.
+When datasets are enabled in your workspace, `google_ads_run_gaql` can return a summary and a `dataset_id` for a report too large to fit in one response. Pass that ID to `datasets` with `action="describe"` to check the columns and whether the report is complete. Use `action="query"` with the columns from describe. Group and sum only when `additive` permits it. Otherwise select the required rows and keep their grain, for example one ad group and one purchase action. Check `truncated` on the query response too. If true, narrow to disjoint selections that cover the report before combining results. If `complete` is false, label aggregates as subtotals of the stored rows.
+
+If you need individual rows in the tool response, pass `result="rows"` if the client exposes it. For an oversized response without a dataset ID, narrow the fields or split the dates into non-overlapping ranges and cover the original period before reporting totals. Restart each changed query without a page token and replace previously collected rows for its date range. If the user asks for a CSV, request it with `datasets_export` when write access permits. The link works once and expires within 60 minutes. Anyone with the link can use it.
 
 ## API v22/v23 Breaking Changes
 
